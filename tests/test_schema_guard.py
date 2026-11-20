@@ -49,6 +49,17 @@ class ValidateTests(unittest.TestCase):
         )
         self.assertEqual(code, 1)
 
+    def test_cli_missing_file_exit_2(self) -> None:
+        code = schema_guard.main(
+            [
+                "--schema",
+                str(ROOT / "samples" / "missing.schema.json"),
+                "--data",
+                str(ROOT / "samples" / "ncr.valid.json"),
+            ]
+        )
+        self.assertEqual(code, 2)
+
     def test_bad_json_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.json"
@@ -69,6 +80,44 @@ class ValidateTests(unittest.TestCase):
         schema = {"type": "number"}
         schema_guard.validate(3, schema)
         schema_guard.validate(3.5, schema)
+
+    def test_min_max_length(self) -> None:
+        schema = {"type": "string", "minLength": 2, "maxLength": 4}
+        schema_guard.validate("ab", schema)
+        schema_guard.validate("abcd", schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "minLength"):
+            schema_guard.validate("a", schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "maxLength"):
+            schema_guard.validate("abcde", schema)
+
+    def test_minimum_maximum(self) -> None:
+        schema = {"type": "number", "minimum": 1, "maximum": 10}
+        schema_guard.validate(1, schema)
+        schema_guard.validate(10.0, schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "minimum"):
+            schema_guard.validate(0.5, schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "maximum"):
+            schema_guard.validate(11, schema)
+
+    def test_nested_path_and_bool_enum(self) -> None:
+        schema = {
+            "type": "object",
+            "properties": {
+                "flag": {"type": "boolean", "enum": [True]},
+                "nested": {"type": "object", "properties": {"n": {"type": "integer", "minimum": 0}}},
+            },
+        }
+        schema_guard.validate({"flag": True, "nested": {"n": 1}}, schema)
+        with self.assertRaises(schema_guard.SchemaError) as ctx:
+            schema_guard.validate({"flag": 1}, schema)
+        self.assertIn("$.flag", str(ctx.exception))
+        with self.assertRaises(schema_guard.SchemaError) as ctx:
+            schema_guard.validate({"nested": {"n": -1}}, schema)
+        self.assertIn("$.nested.n", str(ctx.exception))
+
+    def test_schema_root_must_be_object(self) -> None:
+        with self.assertRaisesRegex(schema_guard.SchemaError, "schema must be an object"):
+            schema_guard.validate({}, ["not", "a", "schema"])
 
 
 if __name__ == "__main__":
