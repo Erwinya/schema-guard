@@ -44,7 +44,22 @@ def _type_name(value: Any) -> str:
     return type(value).__name__
 
 
-def validate(instance: Any, schema: dict[str, Any], path: str = "$") -> None:
+def _json_equal(left: Any, right: Any) -> bool:
+    """Compare values with JSON-type awareness (True != 1)."""
+    if type(left) is not type(right):
+        # Allow int/float numeric equality without bool mixing.
+        if isinstance(left, bool) or isinstance(right, bool):
+            return False
+        if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+            return float(left) == float(right)
+        return False
+    return left == right
+
+
+def validate(instance: Any, schema: Any, path: str = "$") -> None:
+    if not isinstance(schema, dict):
+        raise SchemaError(path, "schema must be an object")
+
     expected = schema.get("type")
     if expected is not None:
         actual = _type_name(instance)
@@ -53,8 +68,28 @@ def validate(instance: Any, schema: dict[str, Any], path: str = "$") -> None:
         if not ok:
             raise SchemaError(path, f"expected type {allowed}, got {actual}")
 
-    if "enum" in schema and instance not in schema["enum"]:
-        raise SchemaError(path, f"value {instance!r} not in enum {schema['enum']}")
+    if "enum" in schema:
+        options = schema["enum"]
+        if not isinstance(options, list):
+            raise SchemaError(path, "enum must be an array")
+        if not any(_json_equal(instance, option) for option in options):
+            raise SchemaError(path, f"value {instance!r} not in enum {options}")
+
+    if "minLength" in schema or "maxLength" in schema:
+        if isinstance(instance, str):
+            length = len(instance)
+            if "minLength" in schema and length < schema["minLength"]:
+                raise SchemaError(path, f"string shorter than minLength {schema['minLength']}")
+            if "maxLength" in schema and length > schema["maxLength"]:
+                raise SchemaError(path, f"string longer than maxLength {schema['maxLength']}")
+
+    if "minimum" in schema or "maximum" in schema:
+        if isinstance(instance, (int, float)) and not isinstance(instance, bool):
+            number = float(instance)
+            if "minimum" in schema and number < float(schema["minimum"]):
+                raise SchemaError(path, f"number below minimum {schema['minimum']}")
+            if "maximum" in schema and number > float(schema["maximum"]):
+                raise SchemaError(path, f"number above maximum {schema['maximum']}")
 
     if schema.get("type") == "object" or "properties" in schema or "required" in schema:
         if not isinstance(instance, dict):
