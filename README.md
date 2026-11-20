@@ -1,10 +1,12 @@
 ﻿# schema-guard
 
-Validate JSON documents against a **small JSON Schema subset** (`type`, `required`, `properties`, `items`, `enum`) with no third-party dependencies.
+Validate JSON documents against a **small JSON Schema subset** with no third-party dependencies.
+
+Supported keywords: `type`, `required`, `properties`, `items`, `enum`, `minLength`, `maxLength`, `minimum`, `maximum`.
 
 ## Status
 
-Complete: validation CLI, packaging, unit tests (including array/number edge cases), and CI.
+Validation CLI, packaging, unit tests, and CI (Python 3.10 / 3.12).
 
 ## Run
 
@@ -19,6 +21,20 @@ Install locally (optional):
 pip install -e .
 schema-guard --schema samples\ncr.schema.json --data samples\ncr.valid.json
 ```
+
+## Scalar constraints
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "title": { "type": "string", "minLength": 2, "maxLength": 80 },
+    "qty": { "type": "number", "minimum": 0, "maximum": 1000 }
+  }
+}
+```
+
+`enum` compares with JSON-type awareness (`true` is not `1`).
 
 ## Development
 
