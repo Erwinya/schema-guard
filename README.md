@@ -2,11 +2,11 @@
 
 Validate JSON documents against a **small JSON Schema subset** with no third-party dependencies.
 
-Supported keywords: `type`, `required`, `properties`, `items`, `enum`, `minLength`, `maxLength`, `minimum`, `maximum`.
+Supported keywords: `type`, `required`, `properties`, `items`, `enum`, `minLength`, `maxLength`, `minimum`, `maximum`, `minItems`, `maxItems`, `minProperties`, `maxProperties`, `additionalProperties`.
 
 ## Status
 
-Validation CLI, packaging, unit tests, and CI (Python 3.10 / 3.12).
+Validation CLI, packaging, unit tests, and CI (Python 3.10 / 3.12 + Windows smoke).
 
 ## Run
 
@@ -35,6 +35,22 @@ schema-guard --schema samples\ncr.schema.json --data samples\ncr.valid.json
 ```
 
 `enum` compares with JSON-type awareness (`true` is not `1`).
+
+## Collection constraints
+
+```json
+{
+  "type": "object",
+  "minProperties": 1,
+  "maxProperties": 3,
+  "additionalProperties": false,
+  "properties": {
+    "tags": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "type": "string" } }
+  }
+}
+```
+
+`additionalProperties` may be `false`, `true`, or a nested schema for unknown keys.
 
 ## Development
 
