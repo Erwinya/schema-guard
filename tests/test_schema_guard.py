@@ -119,6 +119,45 @@ class ValidateTests(unittest.TestCase):
         with self.assertRaisesRegex(schema_guard.SchemaError, "schema must be an object"):
             schema_guard.validate({}, ["not", "a", "schema"])
 
+    def test_min_max_items(self) -> None:
+        schema = {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "integer"}}
+        schema_guard.validate([1], schema)
+        schema_guard.validate([1, 2], schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "minItems"):
+            schema_guard.validate([], schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "maxItems"):
+            schema_guard.validate([1, 2, 3], schema)
+
+    def test_min_max_properties_and_additional(self) -> None:
+        schema = {
+            "type": "object",
+            "properties": {"id": {"type": "string"}},
+            "minProperties": 1,
+            "maxProperties": 2,
+            "additionalProperties": False,
+        }
+        schema_guard.validate({"id": "a"}, schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "minProperties"):
+            schema_guard.validate({}, schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "unexpected property"):
+            schema_guard.validate({"id": "a", "extra": 1}, schema)
+
+        typed = {
+            "type": "object",
+            "properties": {"id": {"type": "string"}},
+            "additionalProperties": {"type": "integer"},
+        }
+        schema_guard.validate({"id": "a", "n": 3}, typed)
+        with self.assertRaises(schema_guard.SchemaError) as ctx:
+            schema_guard.validate({"id": "a", "n": "x"}, typed)
+        self.assertIn("$.n", str(ctx.exception))
+
+    def test_malformed_collection_keywords(self) -> None:
+        with self.assertRaisesRegex(schema_guard.SchemaError, "minItems must be an integer"):
+            schema_guard.validate([], {"type": "array", "minItems": "nope"})
+        with self.assertRaisesRegex(schema_guard.SchemaError, "additionalProperties must be"):
+            schema_guard.validate({}, {"type": "object", "additionalProperties": "nope"})
+
 
 if __name__ == "__main__":
     unittest.main()
