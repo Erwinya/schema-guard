@@ -91,25 +91,86 @@ def validate(instance: Any, schema: Any, path: str = "$") -> None:
             if "maximum" in schema and number > float(schema["maximum"]):
                 raise SchemaError(path, f"number above maximum {schema['maximum']}")
 
-    if schema.get("type") == "object" or "properties" in schema or "required" in schema:
+    wants_object = (
+        schema.get("type") == "object"
+        or "properties" in schema
+        or "required" in schema
+        or "minProperties" in schema
+        or "maxProperties" in schema
+        or "additionalProperties" in schema
+    )
+    if wants_object:
         if not isinstance(instance, dict):
             raise SchemaError(path, "expected object")
         required = schema.get("required", [])
+        if not isinstance(required, list):
+            raise SchemaError(path, "required must be an array")
         for key in required:
             if key not in instance:
                 raise SchemaError(path, f"missing required property '{key}'")
         props = schema.get("properties", {})
+        if not isinstance(props, dict):
+            raise SchemaError(path, "properties must be an object")
         for key, subschema in props.items():
             if key in instance:
                 validate(instance[key], subschema, f"{path}.{key}")
 
-    if schema.get("type") == "array" or "items" in schema:
+        count = len(instance)
+        if "minProperties" in schema:
+            try:
+                minimum = int(schema["minProperties"])
+            except (TypeError, ValueError) as ex:
+                raise SchemaError(path, "minProperties must be an integer") from ex
+            if count < minimum:
+                raise SchemaError(path, f"object has fewer than minProperties {minimum}")
+        if "maxProperties" in schema:
+            try:
+                maximum = int(schema["maxProperties"])
+            except (TypeError, ValueError) as ex:
+                raise SchemaError(path, "maxProperties must be an integer") from ex
+            if count > maximum:
+                raise SchemaError(path, f"object has more than maxProperties {maximum}")
+
+        if "additionalProperties" in schema:
+            additional = schema["additionalProperties"]
+            extras = [key for key in instance if key not in props]
+            if additional is False and extras:
+                raise SchemaError(path, f"unexpected property '{extras[0]}'")
+            if isinstance(additional, dict):
+                for key in extras:
+                    validate(instance[key], additional, f"{path}.{key}")
+            elif additional not in (True, False) and not isinstance(additional, dict):
+                raise SchemaError(path, "additionalProperties must be a boolean or schema object")
+
+    wants_array = (
+        schema.get("type") == "array"
+        or "items" in schema
+        or "minItems" in schema
+        or "maxItems" in schema
+    )
+    if wants_array:
         if not isinstance(instance, list):
             raise SchemaError(path, "expected array")
+        count = len(instance)
+        if "minItems" in schema:
+            try:
+                minimum = int(schema["minItems"])
+            except (TypeError, ValueError) as ex:
+                raise SchemaError(path, "minItems must be an integer") from ex
+            if count < minimum:
+                raise SchemaError(path, f"array shorter than minItems {minimum}")
+        if "maxItems" in schema:
+            try:
+                maximum = int(schema["maxItems"])
+            except (TypeError, ValueError) as ex:
+                raise SchemaError(path, "maxItems must be an integer") from ex
+            if count > maximum:
+                raise SchemaError(path, f"array longer than maxItems {maximum}")
         item_schema = schema.get("items")
         if isinstance(item_schema, dict):
             for i, item in enumerate(instance):
                 validate(item, item_schema, f"{path}[{i}]")
+
 
 
 def main(argv: list[str] | None = None) -> int:
