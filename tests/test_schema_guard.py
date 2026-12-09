@@ -158,6 +158,34 @@ class ValidateTests(unittest.TestCase):
         with self.assertRaisesRegex(schema_guard.SchemaError, "additionalProperties must be"):
             schema_guard.validate({}, {"type": "object", "additionalProperties": "nope"})
 
+    def test_const_and_pattern(self) -> None:
+        schema_guard.validate("NCR-42", {"type": "string", "const": "NCR-42", "pattern": r"^NCR-\d+$"})
+        with self.assertRaisesRegex(schema_guard.SchemaError, "const"):
+            schema_guard.validate("NCR-7", {"const": "NCR-42"})
+        with self.assertRaisesRegex(schema_guard.SchemaError, "pattern"):
+            schema_guard.validate("BAD", {"type": "string", "pattern": r"^NCR-\d+$"})
+        with self.assertRaisesRegex(schema_guard.SchemaError, "invalid pattern"):
+            schema_guard.validate("x", {"type": "string", "pattern": "("})
+        with self.assertRaisesRegex(schema_guard.SchemaError, "pattern must be a string"):
+            schema_guard.validate("x", {"type": "string", "pattern": 12})
+
+    def test_exclusive_bounds(self) -> None:
+        schema = {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 10}
+        schema_guard.validate(0.1, schema)
+        schema_guard.validate(9.9, schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "exclusiveMinimum"):
+            schema_guard.validate(0, schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "exclusiveMaximum"):
+            schema_guard.validate(10, schema)
+
+    def test_unique_items(self) -> None:
+        schema = {"type": "array", "uniqueItems": True, "items": {"type": "integer"}}
+        schema_guard.validate([1, 2, 3], schema)
+        with self.assertRaisesRegex(schema_guard.SchemaError, "not unique"):
+            schema_guard.validate([1, 2, 1], schema)
+        # JSON-aware: True and 1 are distinct
+        schema_guard.validate([True, 1], {"uniqueItems": True})
+
 
 if __name__ == "__main__":
     unittest.main()
