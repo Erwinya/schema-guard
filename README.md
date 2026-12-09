@@ -2,11 +2,11 @@
 
 Validate JSON documents against a **small JSON Schema subset** with no third-party dependencies.
 
-Supported keywords: `type`, `required`, `properties`, `items`, `enum`, `minLength`, `maxLength`, `minimum`, `maximum`, `minItems`, `maxItems`, `minProperties`, `maxProperties`, `additionalProperties`.
+Supported keywords: `type`, `required`, `properties`, `items`, `enum`, `const`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, `additionalProperties`.
 
 ## Status
 
-Validation CLI, packaging, unit tests, and CI (Python 3.10 / 3.12 + Windows smoke).
+Validation CLI, packaging, unit tests, and CI (Python 3.10 / 3.12 + Windows PowerShell smoke).
 
 ## Run
 
@@ -51,6 +51,22 @@ schema-guard --schema samples\ncr.schema.json --data samples\ncr.valid.json
 ```
 
 `additionalProperties` may be `false`, `true`, or a nested schema for unknown keys.
+
+## Pattern, const, and uniqueness
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "ncr_number": { "type": "string", "pattern": "^NCR-[0-9]+$" },
+    "status": { "const": "OPEN" },
+    "score": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 100 },
+    "tags": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+  }
+}
+```
+
+`pattern` uses Python `re.search`. `uniqueItems` compares with the same JSON-type rules as `enum` / `const`.
 
 ## Development
 

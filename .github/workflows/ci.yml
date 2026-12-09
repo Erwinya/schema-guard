@@ -31,3 +31,12 @@ jobs:
           code=$?
           set -e
           test "$code" -eq 1
+      - name: PowerShell exit-code smoke
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          schema-guard --schema samples/ncr.schema.json --data samples/ncr.valid.json
+          if ($LASTEXITCODE -ne 0) { throw "expected exit 0, got $LASTEXITCODE" }
+          schema-guard --schema samples/ncr.schema.json --data samples/ncr.invalid.json
+          if ($LASTEXITCODE -ne 1) { throw "expected exit 1, got $LASTEXITCODE" }
+          exit 0
