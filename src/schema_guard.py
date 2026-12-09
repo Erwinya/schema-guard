@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -68,6 +69,10 @@ def validate(instance: Any, schema: Any, path: str = "$") -> None:
         if not ok:
             raise SchemaError(path, f"expected type {allowed}, got {actual}")
 
+    if "const" in schema:
+        if not _json_equal(instance, schema["const"]):
+            raise SchemaError(path, f"value {instance!r} is not const {schema['const']!r}")
+
     if "enum" in schema:
         options = schema["enum"]
         if not isinstance(options, list):
@@ -75,21 +80,44 @@ def validate(instance: Any, schema: Any, path: str = "$") -> None:
         if not any(_json_equal(instance, option) for option in options):
             raise SchemaError(path, f"value {instance!r} not in enum {options}")
 
-    if "minLength" in schema or "maxLength" in schema:
+    if "minLength" in schema or "maxLength" in schema or "pattern" in schema:
         if isinstance(instance, str):
             length = len(instance)
             if "minLength" in schema and length < schema["minLength"]:
                 raise SchemaError(path, f"string shorter than minLength {schema['minLength']}")
             if "maxLength" in schema and length > schema["maxLength"]:
                 raise SchemaError(path, f"string longer than maxLength {schema['maxLength']}")
+            if "pattern" in schema:
+                pattern = schema["pattern"]
+                if not isinstance(pattern, str):
+                    raise SchemaError(path, "pattern must be a string")
+                try:
+                    matched = re.search(pattern, instance) is not None
+                except re.error as ex:
+                    raise SchemaError(path, f"invalid pattern: {ex}") from ex
+                if not matched:
+                    raise SchemaError(path, f"string does not match pattern {pattern!r}")
 
-    if "minimum" in schema or "maximum" in schema:
+    if (
+        "minimum" in schema
+        or "maximum" in schema
+        or "exclusiveMinimum" in schema
+        or "exclusiveMaximum" in schema
+    ):
         if isinstance(instance, (int, float)) and not isinstance(instance, bool):
             number = float(instance)
             if "minimum" in schema and number < float(schema["minimum"]):
                 raise SchemaError(path, f"number below minimum {schema['minimum']}")
             if "maximum" in schema and number > float(schema["maximum"]):
                 raise SchemaError(path, f"number above maximum {schema['maximum']}")
+            if "exclusiveMinimum" in schema and number <= float(schema["exclusiveMinimum"]):
+                raise SchemaError(
+                    path, f"number not above exclusiveMinimum {schema['exclusiveMinimum']}"
+                )
+            if "exclusiveMaximum" in schema and number >= float(schema["exclusiveMaximum"]):
+                raise SchemaError(
+                    path, f"number not below exclusiveMaximum {schema['exclusiveMaximum']}"
+                )
 
     wants_object = (
         schema.get("type") == "object"
@@ -147,6 +175,7 @@ def validate(instance: Any, schema: Any, path: str = "$") -> None:
         or "items" in schema
         or "minItems" in schema
         or "maxItems" in schema
+        or "uniqueItems" in schema
     )
     if wants_array:
         if not isinstance(instance, list):
@@ -166,6 +195,11 @@ def validate(instance: Any, schema: Any, path: str = "$") -> None:
                 raise SchemaError(path, "maxItems must be an integer") from ex
             if count > maximum:
                 raise SchemaError(path, f"array longer than maxItems {maximum}")
+        if schema.get("uniqueItems") is True:
+            for i, left in enumerate(instance):
+                for right in instance[i + 1 :]:
+                    if _json_equal(left, right):
+                        raise SchemaError(path, "array items are not unique")
         item_schema = schema.get("items")
         if isinstance(item_schema, dict):
             for i, item in enumerate(instance):
